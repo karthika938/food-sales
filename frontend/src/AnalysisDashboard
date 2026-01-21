@@ -1,0 +1,323 @@
+import React, { useState, useEffect } from 'react';
+import axios from 'axios';
+
+import {
+  LineChart, Line, BarChart, Bar, PieChart, Pie, Cell,
+  XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer
+} from 'recharts';
+import {
+  Tabs,
+  Tab,
+  Box,
+  Typography
+} from '@mui/material';
+import './AnalysisDashboard.css';
+
+const API_URL = 'http://localhost:5000/api';
+
+function AnalysisDashboard({ filters, data, formatNumber }) {
+  const [kpis, setKpis] = useState(null);
+  const [timeSeriesData, setTimeSeriesData] = useState(null);
+  const [productData, setProductData] = useState(null);
+  const [shopData, setShopData] = useState(null);
+  const [hourlyData, setHourlyData] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [tabValue, setTabValue] = useState(0);
+
+  useEffect(() => {
+    if (data && data.length > 0) {
+      fetchAnalytics();
+    } else {
+      // Clear analytics when no data
+      setKpis(null);
+      setTimeSeriesData(null);
+      setProductData(null);
+      setShopData(null);
+      setHourlyData(null);
+    }
+  }, [data, filters]);
+
+  const fetchAnalytics = async () => {
+    try {
+      setLoading(true);
+      
+      const filterPayload = {
+        filters: {
+          ...(filters.concepts?.length > 0 && { concepts: filters.concepts }),
+          ...(filters.shops?.length > 0 && { shops: filters.shops }),
+          ...(filters.categories?.length > 0 && { categories: filters.categories }),
+          ...(filters.start_date && { start_date: filters.start_date }),
+          ...(filters.end_date && { end_date: filters.end_date })
+        }
+      };
+      
+      const kpiResponse = await axios.post(`${API_URL}/analysis/kpi`, filterPayload);
+      setKpis(kpiResponse.data);
+      
+      const tsResponse = await axios.post(`${API_URL}/analysis/time-series`, filterPayload);
+      setTimeSeriesData(tsResponse.data);
+      
+      const productResponse = await axios.post(`${API_URL}/analysis/products`, filterPayload);
+      setProductData(productResponse.data);
+      
+      const shopResponse = await axios.post(`${API_URL}/analysis/shops`, filterPayload);
+      setShopData(shopResponse.data);
+
+      const hourlyResponse = await axios.post(`${API_URL}/analysis/hourly`, filterPayload);
+      setHourlyData(hourlyResponse.data);
+      
+      setLoading(false);
+    } catch (error) {
+      console.error('Error fetching analytics:', error);
+      setLoading(false);
+    }
+  };
+
+  const formatCurrency = (value) => {
+    if (!value) return '₹0';
+    if (value >= 10000000) {
+      return `₹${(value / 10000000).toFixed(2)}Cr`;
+    } else if (value >= 100000) {
+      return `₹${(value / 100000).toFixed(2)}L`;
+    } else if (value >= 1000) {
+      return `₹${(value / 1000).toFixed(1)}K`;
+    }
+    return `₹${value.toFixed(0)}`;
+  };
+
+  const formatNumberLocal = (value) => {
+    if (!value) return '0';
+    if (value >= 1000000) {
+      return `${(value / 1000000).toFixed(1)}M`;
+    } else if (value >= 1000) {
+      return `${(value / 1000).toFixed(1)}K`;
+    }
+    return value.toFixed(0);
+  };
+
+  const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884d8', '#82ca9d', '#ffc658', '#ff7c7c'];
+
+  if (loading) {
+    return (
+      <div className="dashboard">
+        <div className="loading-container">
+          <div className="loading-spinner"></div>
+          <p>Loading analytics data...</p>
+        </div>
+      </div>
+    );
+  }
+
+  const handleTabChange = (event, newValue) => {
+    setTabValue(newValue);
+  };
+
+  return (
+    <div className="dashboard-container">
+      <div className="dashboard">
+        <div className="dashboard-header">
+          
+        </div>
+
+        {!data || data.length === 0 ? (
+          <div className="no-data">
+            <p>No data available. Please adjust your filters to see analytics.</p>
+          </div>
+        ) : (
+          <Box sx={{ width: '100%' }}>
+            <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
+              <Tabs value={tabValue} onChange={handleTabChange} aria-label="analysis tabs">
+                <Tab label="Time-series" />
+                <Tab label="Product" />
+                <Tab label="Shop" />
+                <Tab label="Hourly" />
+              </Tabs>
+            </Box>
+
+            {tabValue === 0 && (
+              <Box sx={{ p: 3 }}>
+                <Typography variant="h6" gutterBottom>
+                  Time-series Analysis
+                </Typography>
+                {/* Time Series Charts */}
+                {timeSeriesData && (
+                  <>
+                    <div className="chart-container">
+                      <h4>Daily Sales Trend</h4>
+                      <ResponsiveContainer width="100%" height={300}>
+                        <LineChart data={timeSeriesData.daily_sales}>
+                          <CartesianGrid strokeDasharray="3 3" />
+                          <XAxis 
+                            dataKey="full_date" 
+                            tick={{ fontSize: 12 }}
+                            angle={-45}
+                            textAnchor="end"
+                            height={80}
+                          />
+                          <YAxis tick={{ fontSize: 12 }} />
+                          <Tooltip formatter={(value) => formatCurrency(value)} />
+                          <Legend />
+                          <Line 
+                            type="monotone" 
+                            dataKey="revenue" 
+                            stroke="#2196f3" 
+                            name="Revenue"
+                            strokeWidth={2}
+                            dot={false}
+                          />
+                        </LineChart>
+                      </ResponsiveContainer>
+                    </div>
+
+                    <div className="chart-row">
+                      <div className="chart-container half">
+                        <h4>Weekly Sales Pattern</h4>
+                        <ResponsiveContainer width="100%" height={300}>
+                          <BarChart data={timeSeriesData.weekly_pattern}>
+                            <CartesianGrid strokeDasharray="3 3" />
+                            <XAxis dataKey="weekday" tick={{ fontSize: 12 }} />
+                            <YAxis tick={{ fontSize: 12 }} />
+                            <Tooltip formatter={(value) => formatCurrency(value)} />
+                            <Legend />
+                            <Bar dataKey="total_revenue" fill="#2196f3" name="Total Revenue" />
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+
+                      <div className="chart-container half">
+                        <h4>Monthly Sales by Year</h4>
+                        <ResponsiveContainer width="100%" height={300}>
+                          <BarChart data={timeSeriesData.monthly_sales}>
+                            <CartesianGrid strokeDasharray="3 3" />
+                            <XAxis dataKey="month_name" tick={{ fontSize: 12 }} />
+                            <YAxis tick={{ fontSize: 12 }} />
+                            <Tooltip formatter={(value) => formatCurrency(value)} />
+                            <Legend />
+                            <Bar dataKey="revenue" fill="#00C49F" name="Revenue" />
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </Box>
+            )}
+
+            {tabValue === 1 && (
+              <Box sx={{ p: 3 }}>
+                <Typography variant="h6" gutterBottom>
+                  Product Analysis
+                </Typography>
+                {/* Product Analysis */}
+                {productData && (
+                  <div className="chart-row">
+                    <div className="chart-container half">
+                      <h4>Top 10 Products by Revenue</h4>
+                      <ResponsiveContainer width="100%" height={300}>
+                        <BarChart data={productData.top_by_revenue} layout="vertical">
+                          <CartesianGrid strokeDasharray="3 3" />
+                          <XAxis type="number" tick={{ fontSize: 12 }} />
+                          <YAxis dataKey="category" type="category" tick={{ fontSize: 10 }} width={100} />
+                          <Tooltip formatter={(value) => formatCurrency(value)} />
+                          <Bar dataKey="total_revenue" fill="#FFBB28" name="Revenue" />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+
+                    <div className="chart-container half">
+                      <h4>Top 10 Products by Quantity</h4>
+                      <ResponsiveContainer width="100%" height={300}>
+                        <PieChart>
+                          <Pie
+                            data={productData.top_by_quantity}
+                            dataKey="total_quantity"
+                            nameKey="product"
+                            cx="50%"
+                            cy="50%"
+                            outerRadius={100}
+                            label={(entry) => entry.product}
+                          >
+                            {productData.top_by_quantity.map((entry, index) => (
+                              <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                            ))}
+                          </Pie>
+                          <Tooltip />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </div>
+                )}
+              </Box>
+            )}
+
+            {tabValue === 2 && (
+              <Box sx={{ p: 3 }}>
+                <Typography variant="h6" gutterBottom>
+                  Shop Analysis
+                </Typography>
+                {/* Shop Performance */}
+                {shopData && shopData.branch_performance && shopData.branch_performance.length > 0 && (
+                  <div className="chart-container">
+                    <h4>Store Performance</h4>
+                    <div className="table-container">
+                      <table className="data-table">
+                        <thead>
+                          <tr>
+                            <th>Store No</th>
+                            <th>Total Revenue</th>
+                            <th>Transactions</th>
+                            <th>Avg Revenue</th>
+                            <th>Daily Average</th>
+                            <th>Revenue/Transaction</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {shopData.branch_performance.slice(0, 10).map((shop, index) => (
+                            <tr key={index}>
+                              <td>{shop.store_no}</td>
+                              <td>{formatCurrency(shop.total_revenue)}</td>
+                              <td>{formatNumberLocal(shop.transactions)}</td>
+                              <td>{formatCurrency(shop.avg_revenue)}</td>
+                              <td>{formatCurrency(shop.daily_average)}</td>
+                              <td>{formatCurrency(shop.revenue_per_transaction)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+              </Box>
+            )}
+
+            {tabValue === 3 && (
+              <Box sx={{ p: 3 }}>
+                <Typography variant="h6" gutterBottom>
+                  Hourly Analysis
+                </Typography>
+                {/* Hourly Analysis */}
+                {hourlyData && hourlyData.hourly_stats && hourlyData.hourly_stats.length > 0 && (
+                  <div className="chart-container">
+                    <h4>Sales by Hour of Day</h4>
+                    <ResponsiveContainer width="100%" height={300}>
+                      <BarChart data={hourlyData.hourly_stats}>
+                        <CartesianGrid strokeDasharray="3 3" />
+                        <XAxis dataKey="hour" tick={{ fontSize: 12 }} />
+                        <YAxis tick={{ fontSize: 12 }} />
+                        <Tooltip formatter={(value) => formatCurrency(value)} />
+                        <Legend />
+                        <Bar dataKey="total_revenue" fill="#8884d8" name="Total Revenue" />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
+              </Box>
+            )}
+          </Box>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default AnalysisDashboard;
